@@ -21,8 +21,10 @@
 			display: none; position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%;
 			transform: translateX(-50%); padding: .45rem 1rem; border-radius: 999px; pointer-events: none;
 			color: #1a1a1a; background: #f5c518; font: 600 .95rem/1.4 system-ui, sans-serif; white-space: nowrap;
+			transition: opacity .6s;
 		}
-		@media (orientation: portrait) { html[data-mobile="true"] #turn { display: block; } }
+		#turn.show { display: block; }
+		#turn.fade { opacity: 0; }
 	</style>
 </head>
 <body>
@@ -101,7 +103,21 @@
 			reportError("這個瀏覽器缺少 WebAssembly 或 WebGL 2。請用支援這兩項功能的瀏覽器開啟方舟車庫。");
 		} else {
 			fitCanvas();
-			window.addEventListener("resize", fitCanvas);
+			// iPhone Safari reports the new size a moment after turning, so fit again shortly after.
+			const refit = () => { fitCanvas(); setTimeout(fitCanvas, 250); setTimeout(fitCanvas, 700); };
+			window.addEventListener("resize", refit);
+			window.addEventListener("orientationchange", refit);
+			if (window.visualViewport) visualViewport.addEventListener("resize", refit);
+			// Held upright: say once, for a few seconds, that sideways is bigger. Never again this visit.
+			const turn = document.getElementById("turn");
+			if (mobile && innerHeight > innerWidth) {
+				turn.classList.add("show");
+				const hide = () => { turn.classList.add("fade"); setTimeout(() => turn.remove(), 700); };
+				const timer = setTimeout(hide, 4000);
+				window.addEventListener("resize", () => { if (innerWidth > innerHeight) { clearTimeout(timer); hide(); } }, { once: true });
+			} else {
+				turn.remove();
+			}
 			new MutationObserver(fitCanvas).observe(document.documentElement,
 				{ attributes: true, attributeFilter: ["data-game-quality"] });
 			// On phones the first tap goes full screen and turns sideways where the browser allows it
@@ -116,7 +132,7 @@
 					}
 				}, { once: true });
 			}
-			const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":56498748,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+			const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":56499420,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
 			engine.startGame({
 				args: mobile ? ['--', '--mobile-web'] : [],
 				canvasResizePolicy: 0,
