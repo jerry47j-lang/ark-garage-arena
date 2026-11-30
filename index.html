@@ -17,6 +17,12 @@
 			font: 1rem/1.6 system-ui, sans-serif; text-align: center;
 		}
 		#status progress { width: min(16rem, 65vw); accent-color: #f5c518; }
+		#turn {
+			display: none; position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%;
+			transform: translateX(-50%); padding: .45rem 1rem; border-radius: 999px; pointer-events: none;
+			color: #1a1a1a; background: #f5c518; font: 600 .95rem/1.4 system-ui, sans-serif; white-space: nowrap;
+		}
+		@media (orientation: portrait) { html[data-mobile="true"] #turn { display: block; } }
 	</style>
 </head>
 <body>
@@ -26,7 +32,17 @@
 		<span id="message">正在載入，第一次約需 10–30 秒</span>
 		<progress id="progress" aria-label="載入進度"></progress>
 	</div>
+	<div id="turn">把手機橫過來，畫面更大</div>
 	<noscript>請啟用 JavaScript 以開啟方舟車庫。</noscript>
+	<script>
+		// Laptops with two graphics chips give web pages the slow built-in one unless asked:
+		// ask for the fast one for the game's WebGL picture.
+		const baseGetContext = HTMLCanvasElement.prototype.getContext;
+		HTMLCanvasElement.prototype.getContext = function (kind, options) {
+			if (kind === "webgl2" || kind === "webgl") options = Object.assign({}, options, { powerPreference: "high-performance" });
+			return baseGetContext.call(this, kind, options);
+		};
+	</script>
 	<script src="index.js"></script>
 	<script>
 		const canvas = document.getElementById("canvas");
@@ -44,9 +60,13 @@
 			if (engineStarted) status.remove();
 		};
 
+		// Phones draw at most 1440 pixels along the long side in "流暢" (smooth) quality, which keeps
+		// the frame rate up while staying sharp; "精細" (detailed) uses the screen's full sharpness.
 		function fitCanvas() {
-			const ratio = mobile ? Math.min(devicePixelRatio || 1, 800 / innerWidth, 560 / innerHeight)
-				: Math.min(devicePixelRatio || 1, 1.5);
+			const dpr = devicePixelRatio || 1;
+			const detailed = document.documentElement.dataset.gameQuality === "detailed";
+			const longSide = Math.max(innerWidth, innerHeight, 1);
+			const ratio = mobile ? Math.min(dpr, (detailed ? 2560 : 1440) / longSide) : Math.min(dpr, 2);
 			const width = Math.max(1, Math.round(innerWidth * ratio));
 			const height = Math.max(1, Math.round(innerHeight * ratio));
 			if (canvas.width !== width) canvas.width = width;
@@ -82,7 +102,21 @@
 		} else {
 			fitCanvas();
 			window.addEventListener("resize", fitCanvas);
-			const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":56496140,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+			new MutationObserver(fitCanvas).observe(document.documentElement,
+				{ attributes: true, attributeFilter: ["data-game-quality"] });
+			// On phones the first tap goes full screen and turns sideways where the browser allows it
+			// (Android Chrome); iPhone Safari keeps its own bars, so the hint above asks to turn the phone.
+			if (mobile) {
+				window.addEventListener("pointerdown", () => {
+					const page = document.documentElement;
+					if (!document.fullscreenElement && page.requestFullscreen) {
+						page.requestFullscreen({ navigationUI: "hide" })
+							.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape"))
+							.catch(() => {});
+					}
+				}, { once: true });
+			}
+			const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":56498748,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
 			engine.startGame({
 				args: mobile ? ['--', '--mobile-web'] : [],
 				canvasResizePolicy: 0,
