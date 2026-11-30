@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<title>方舟車庫 — 擂台淘汰賽</title>
+	<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+	<style>
+		html, body { margin: 0; height: 100%; overflow: hidden; background: #141414; }
+		body { touch-action: none; }
+		#canvas { display: block; width: 100%; height: 100%; outline: none; }
+		#status {
+			position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+			gap: 1rem; padding: 1.5rem; color: #f2f0ea; background: #141414;
+			font: 1rem/1.6 system-ui, sans-serif; text-align: center;
+		}
+		#status progress { width: min(16rem, 65vw); accent-color: #f5c518; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas" aria-label="方舟車庫擂台淘汰賽"></canvas>
+	<div id="status" role="status">
+		<strong style="font-size:1.6rem;letter-spacing:.05em">方舟車庫　擂台淘汰賽</strong>
+		<span id="message">正在載入，第一次約需 10–30 秒</span>
+		<progress id="progress" aria-label="載入進度"></progress>
+	</div>
+	<noscript>請啟用 JavaScript 以開啟方舟車庫。</noscript>
+	<script src="index.js"></script>
+	<script>
+		const canvas = document.getElementById("canvas");
+		const status = document.getElementById("status");
+		const message = document.getElementById("message");
+		const progress = document.getElementById("progress");
+		const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent) ||
+			(navigator.maxTouchPoints > 0 && matchMedia("(pointer: coarse)").matches);
+
+		document.documentElement.dataset.mobile = String(mobile);
+		let engineStarted = false;
+		let firstArenaDraw = !mobile;
+		window.arkFinishBoot = () => {
+			firstArenaDraw = true;
+			if (engineStarted) status.remove();
+		};
+
+		function fitCanvas() {
+			const ratio = mobile ? Math.min(devicePixelRatio || 1, 800 / innerWidth, 560 / innerHeight)
+				: Math.min(devicePixelRatio || 1, 1.5);
+			const width = Math.max(1, Math.round(innerWidth * ratio));
+			const height = Math.max(1, Math.round(innerHeight * ratio));
+			if (canvas.width !== width) canvas.width = width;
+			if (canvas.height !== height) canvas.height = height;
+		}
+
+		function reportError(detail) {
+			progress.hidden = true;
+			status.setAttribute("role", "alert");
+			message.textContent = detail;
+		}
+
+		// Opt-in capture for diagnosing WebGL calls without instrumenting normal play.
+		if (new URLSearchParams(location.search).has("gltrace")) {
+			const proto = WebGL2RenderingContext.prototype;
+			for (const name of ["getError", "getParameter", "getProgramParameter", "getShaderParameter", "linkProgram",
+					"compileShader", "drawElements", "drawElementsInstanced", "drawArrays", "drawArraysInstanced",
+					"texSubImage2D", "texImage2D", "texStorage2D", "bufferData", "bufferSubData", "flush",
+					"finish", "clientWaitSync", "getBufferSubData", "readPixels", "blitFramebuffer"]) {
+				const base = proto[name];
+				proto[name] = function (...args) {
+					const start = performance.now();
+					const result = base.apply(this, args);
+					const duration = performance.now() - start;
+					if (duration >= 2) (window.arkGLSlow ??= []).push([start, name, duration, typeof args[0] === "number" ? args[0] : null]);
+					return result;
+				};
+			}
+		}
+
+		if (typeof WebAssembly !== "object" || !Engine.isWebGLAvailable(2)) {
+			reportError("這個瀏覽器缺少 WebAssembly 或 WebGL 2。請用支援這兩項功能的瀏覽器開啟方舟車庫。");
+		} else {
+			fitCanvas();
+			window.addEventListener("resize", fitCanvas);
+			const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":56496140,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+			engine.startGame({
+				args: mobile ? ['--', '--mobile-web'] : [],
+				canvasResizePolicy: 0,
+				onProgress(current, total) {
+					if (total > 0) {
+						progress.max = total;
+						progress.value = current;
+						message.textContent = "正在載入　" + Math.round(current / total * 100) + "%";
+					}
+				},
+			}).then(() => {
+				engineStarted = true;
+				if (firstArenaDraw) status.remove();
+				else message.textContent = "正在準備擂台";
+			}).catch((error) => {
+				console.error(error);
+				reportError("遊戲載入失敗，請重新整理頁面。");
+			});
+		}
+	</script>
+</body>
+</html>
